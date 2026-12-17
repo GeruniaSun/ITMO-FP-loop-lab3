@@ -29,13 +29,13 @@ main = hspec $ do
         it "returns 0 for an empty list of points" $
             newtonValue [] 1 `shouldBe` 0
 
-    describe "Interpolation.windowBoundary" $ do
+    describe "Interpolation.median" $ do
         it "takes the middle point for an odd number of points" $ do
             let points = [Point 0 0, Point 1 1, Point 2 4]
-            windowBoundary points `shouldBe` 1
+            median (map pointX points) `shouldBe` 1
         it "takes the average of the two middle x values for an even number of points" $ do
             let points = [Point 0 0, Point 2 1, Point 4 4, Point 6 9]
-            windowBoundary points `shouldBe` 3
+            median (map pointX points) `shouldBe` 3
 
     describe "StreamEngine.consumePoint" $ do
         it "emits the point itself for the first point with Linear" $
@@ -45,7 +45,7 @@ main = hspec $ do
             let Right (state1, _) =
                     consumePoint 0.5 [Linear] initialState (Point 0 1)
             consumePoint 0.5 [Linear] state1 (Point 0 1)
-                `shouldBe` Left "x values must strictly increase (duplicate x values are not supported)"
+                `shouldBe` Left "x values must strictly increase"
         it "emits values on the step grid for the second point with Linear" $ do
             let Right (state1, _) =
                     consumePoint 0.5 [Linear] initialState (Point 0 1)
@@ -60,7 +60,7 @@ main = hspec $ do
             let Right (state1, _) =
                     consumePoint 0.5 [Linear] initialState (Point 2 3)
             consumePoint 0.5 [Linear] state1 (Point 2 4)
-                `shouldBe` Left "x values must strictly increase (duplicate x values are not supported)"
+                `shouldBe` Left "x values must strictly increase"
         it "emits no outputs without methods" $
             (snd <$> consumePoint 0.5 [] initialState (Point 0 1))
                 `shouldBe` Right []
