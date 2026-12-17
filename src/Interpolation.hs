@@ -1,9 +1,4 @@
-module Interpolation (
-    Point (..),
-    linearValue,
-    newtonValue,
-    median,
-) where
+module Interpolation (Point (..), linearValue, newtonValue, median) where
 
 data Point = Point {pointX :: Double, pointY :: Double} deriving (Eq, Show)
 
@@ -16,8 +11,7 @@ linearValue left right x
     ratio = (x - pointX left) / (pointX right - pointX left)
 
 newtonValue :: [Point] -> Double -> Double
-newtonValue points x =
-    foldr evaluateTerm 0 (zip (map pointX points) coefficients)
+newtonValue points x = foldr evaluateTerm 0 (zip (map pointX points) coefficients)
   where
     coefficients = dividedDifferences points
     evaluateTerm (node, coefficient) rest = coefficient + (x - node) * rest
@@ -33,8 +27,7 @@ dividedDifferences =
 
     nextLevel level = zipWith step level (tail level)
 
-    step (xLeft, _, v) (_, xRight, v') =
-        (xLeft, xRight, (v' - v) / (xRight - xLeft))
+    step (xLeft, _, v) (_, xRight, v') = (xLeft, xRight, (v' - v) / (xRight - xLeft))
 
 median :: [Double] -> Double
 median values

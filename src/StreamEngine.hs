@@ -25,25 +25,15 @@ data EngineState = EngineState
 
 data LinearState
     = NoLinearPoints
-    | ActiveLinear
-        { linearPrevious :: Point
-        , linearNextX :: Double
-        }
+    | ActiveLinear {linearPrevious :: Point, linearNextX :: Double}
     deriving (Eq, Show)
 
 data NewtonState
     = FillingWindow {newtonWindow :: [Point]}
-    | RollingWindow
-        { newtonWindow :: [Point]
-        , newtonNextX :: Double
-        , newtonLastPoint :: Point
-        }
+    | RollingWindow {newtonWindow :: [Point], newtonNextX :: Double, newtonLastPoint :: Point}
     deriving (Eq, Show)
 
-data EngineConfig = EngineConfig
-    { linearEnabled :: Bool
-    , newtonSize :: Maybe Int
-    }
+data EngineConfig = EngineConfig {linearEnabled :: Bool, newtonSize :: Maybe Int}
 
 engineConfig :: [Method] -> EngineConfig
 engineConfig methods =
@@ -60,12 +50,7 @@ initialState =
         , newtonState = FillingWindow []
         }
 
-consumePoint ::
-    Double ->
-    [Method] ->
-    EngineState ->
-    Point ->
-    Either String (EngineState, [Output])
+consumePoint :: Double -> [Method] -> EngineState -> Point -> Either String (EngineState, [Output])
 consumePoint step methods state point = do
     validateOrder (previousInput state) point
     let config = engineConfig methods
@@ -96,8 +81,7 @@ finish step methods state = do
             else Right []
     newtonOutputs <- case newtonSize config of
         Nothing -> Right []
-        Just count ->
-            map (Output (Newton count)) <$> finishNewton step count (newtonState state)
+        Just count -> map (Output (Newton count)) <$> finishNewton step count (newtonState state)
     pure (linearOutputs ++ newtonOutputs)
 
 validateOrder :: Maybe Point -> Point -> Either String ()
@@ -109,11 +93,7 @@ validateOrder (Just previous) current
 orderErrorMessage :: String
 orderErrorMessage = "x values must strictly increase"
 
-consumeLinear ::
-    Double ->
-    LinearState ->
-    Point ->
-    Either String (LinearState, [Point])
+consumeLinear :: Double -> LinearState -> Point -> Either String (LinearState, [Point])
 consumeLinear step state point =
     case state of
         NoLinearPoints -> do
@@ -121,8 +101,7 @@ consumeLinear step state point =
             pure (ActiveLinear point next, [point])
         ActiveLinear previous nextX -> do
             let interpolate = linearValue previous point
-            (next, samples, _) <-
-                gridUntil step nextX (pointX point) interpolate
+            (next, samples, _) <- gridUntil step nextX (pointX point) interpolate
             pure (ActiveLinear point next, samples)
 
 finishLinear :: Double -> LinearState -> Either String [Point]
@@ -133,12 +112,7 @@ finishLinear step state =
             | pointX previous > nextX - step -> Right [previous]
             | otherwise -> Right []
 
-consumeNewton ::
-    Double ->
-    Int ->
-    NewtonState ->
-    Point ->
-    Either String (NewtonState, [Point])
+consumeNewton :: Double -> Int -> NewtonState -> Point -> Either String (NewtonState, [Point])
 consumeNewton step count state point =
     case state of
         FillingWindow window ->
@@ -151,8 +125,7 @@ consumeNewton step count state point =
   where
     runWindow window start = do
         let boundary = median $ map pointX window
-        (next, samples, _) <-
-            gridUntil step start boundary (newtonValue window)
+        (next, samples, _) <- gridUntil step start boundary (newtonValue window)
         pure (RollingWindow window next point, samples)
 
 finishNewton :: Double -> Int -> NewtonState -> Either String [Point]
@@ -160,15 +133,13 @@ finishNewton step count state =
     case state of
         FillingWindow _ -> Left (newtonPointsError count)
         RollingWindow window start endpoint -> do
-            (_, samples, lastSample) <-
-                gridUntil step start (pointX endpoint) (newtonValue window)
+            (_, samples, lastSample) <- gridUntil step start (pointX endpoint) (newtonValue window)
             let lastEmitted = fromMaybe (start - step) lastSample
                 endpointSample = [endpoint | pointX endpoint > lastEmitted]
             pure (samples ++ endpointSample)
 
 newtonPointsError :: Int -> String
-newtonPointsError count =
-    "the Newton method needs at least " ++ show count ++ " points"
+newtonPointsError count = "the Newton method needs at least " ++ show count ++ " points"
 
 gridUntil ::
     Double ->
@@ -178,16 +149,11 @@ gridUntil ::
     Either String (Double, [Point], Maybe Double)
 gridUntil step start limit evaluate
     | start > limit + tolerance = Right (start, [], Nothing)
-    | start + step <= start =
-        Left stepErrorMessage
+    | start + step <= start = Left stepErrorMessage
     | otherwise =
         let count = floor ((limit + tolerance - start) / step) + 1 :: Integer
             sampleAt index = min (start + fromIntegral index * step) limit
-            samples =
-                [ Point x (evaluate x)
-                | index <- [0 .. count - 1]
-                , let x = sampleAt index
-                ]
+            samples = [Point x (evaluate x) | i <- [0 .. count - 1], let x = sampleAt i]
             next = start + fromIntegral count * step
             lastSample = Just (sampleAt (count - 1))
          in Right (next, samples, lastSample)
