@@ -7,7 +7,6 @@ module StreamEngine (
     finish,
 ) where
 
-import Control.Applicative ((<|>))
 import Data.Bifunctor (second)
 import Data.Maybe (fromMaybe, listToMaybe)
 
@@ -29,7 +28,6 @@ data LinearState
     | ActiveLinear
         { linearPrevious :: Point
         , linearNextX :: Double
-        , linearLastOutputX :: Double
         }
     deriving (Eq, Show)
 
@@ -38,7 +36,6 @@ data NewtonState
     | RollingWindow
         { newtonWindow :: [Point]
         , newtonNextX :: Double
-        , newtonLastOutputX :: Maybe Double
         , newtonLastPoint :: Point
         }
     deriving (Eq, Show)
@@ -95,7 +92,7 @@ finish step methods state = do
     let config = engineConfig methods
     linearOutputs <-
         if linearEnabled config
-            then map (Output Linear) <$> finishLinear (linearState state)
+            then map (Output Linear) <$> finishLinear step (linearState state)
             else Right []
     newtonOutputs <- case newtonSize config of
         Nothing -> Right []
@@ -121,19 +118,19 @@ consumeLinear step state point =
     case state of
         NoLinearPoints -> do
             next <- advanceByStep step (pointX point)
-            pure (ActiveLinear point next (pointX point), [point])
-        ActiveLinear previous nextX lastX -> do
+            pure (ActiveLinear point next, [point])
+        ActiveLinear previous nextX -> do
             let interpolate = linearValue previous point
-            (next, samples, lastSample) <-
+            (next, samples, _) <-
                 gridUntil step nextX (pointX point) interpolate
-            pure (ActiveLinear point next (fromMaybe lastX lastSample), samples)
+            pure (ActiveLinear point next, samples)
 
-finishLinear :: LinearState -> Either String [Point]
-finishLinear state =
+finishLinear :: Double -> LinearState -> Either String [Point]
+finishLinear step state =
     case state of
         NoLinearPoints -> Right []
-        ActiveLinear previous _ lastX
-            | pointX previous > lastX -> Right [previous]
+        ActiveLinear previous nextX
+            | pointX previous > nextX - step -> Right [previous]
             | otherwise -> Right []
 
 consumeNewton ::
@@ -148,31 +145,25 @@ consumeNewton step count state point =
             let window' = window ++ [point]
              in if length window' < count
                     then Right (FillingWindow window', [])
-                    else runWindow window' (pointX (head window')) Nothing
-        RollingWindow window start lastX _ ->
-            runWindow (drop 1 window ++ [point]) start lastX
+                    else runWindow window' (pointX (head window'))
+        RollingWindow window start _ ->
+            runWindow (drop 1 window ++ [point]) start
   where
-    runWindow window start fallback = do
+    runWindow window start = do
         let boundary = median $ map pointX window
-        (next, samples, lastSample) <-
+        (next, samples, _) <-
             gridUntil step start boundary (newtonValue window)
-        pure
-            ( RollingWindow window next (lastSample <|> fallback) point
-            , samples
-            )
+        pure (RollingWindow window next point, samples)
 
 finishNewton :: Double -> Int -> NewtonState -> Either String [Point]
 finishNewton step count state =
     case state of
         FillingWindow _ -> Left (newtonPointsError count)
-        RollingWindow window start lastX endpoint -> do
+        RollingWindow window start endpoint -> do
             (_, samples, lastSample) <-
                 gridUntil step start (pointX endpoint) (newtonValue window)
-            let lastX' = lastSample <|> lastX
-                endpointSample =
-                    case lastX' of
-                        Just emitted | pointX endpoint > emitted -> [endpoint]
-                        _ -> []
+            let lastEmitted = fromMaybe (start - step) lastSample
+                endpointSample = [endpoint | pointX endpoint > lastEmitted]
             pure (samples ++ endpointSample)
 
 newtonPointsError :: Int -> String
