@@ -1,5 +1,6 @@
 module StreamEngine (
     Method (..),
+    methodName,
     Output (..),
     EngineState,
     initialState,
@@ -13,6 +14,10 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Interpolation
 
 data Method = Linear | Newton Int deriving (Eq, Show)
+
+methodName :: Method -> String
+methodName Linear = "linear"
+methodName (Newton _) = "newton"
 
 data Output = Output Method Point deriving (Eq, Show)
 
