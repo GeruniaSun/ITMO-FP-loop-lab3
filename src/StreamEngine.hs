@@ -32,7 +32,7 @@ data LinearState
     deriving (Eq, Show)
 
 data NewtonState
-    = FillingWindow { newtonWindow :: [Point] }
+    = FillingWindow {newtonWindow :: [Point]}
     | RollingWindow
         { newtonWindow :: [Point]
         , newtonNextX :: Double
