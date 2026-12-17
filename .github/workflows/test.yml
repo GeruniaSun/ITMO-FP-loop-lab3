@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: haskell-actions/setup@v2
+        with:
+          enable-stack: true
+          stack-version: latest
+
+      - name: Lint Haskell files
+        run: stack exec --package hlint-3.6.1 -- hlint src test
+
+      - name: Check formatting
+        uses: haskell-actions/run-fourmolu@v12
+        with:
+          version: "0.14.0.0"
+          extra-args: "--no-cabal"
+
+      - run: stack test
